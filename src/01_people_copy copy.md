@@ -340,12 +340,8 @@ const placeData = place_geoid
   : null;
 ```
 
-```js
+```js got_to_zoom.js
 if (selected_ccn?.ccn20) {
-  // load that community into the dashboard, same as picking it in the search box
-  autoCompleteJS.input.value = selected_ccn.ccn20;
-  autoCompleteJS.input.dispatchEvent(new Event("input", { bubbles: true }));
-
   // wait for the page to re-render with the new community, then scroll
   setTimeout(() => {
     document.getElementById("snapshot_title")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -417,11 +413,6 @@ const selection_matches_geojson = {
 
 <!-- chcecking map for if communtiies have more than one  -->
 
-
-<div class="grid grid-cols-2">
-  <div class="card">Always visible card</div>
-  ${hasMultiple ? html`<div class="card">Conditional card!</div>` : ""}
-</div>
 
 ```js calc_selection_coords.js
 // calculating the lat long
@@ -526,9 +517,9 @@ if (hasMultiple) {
 
 ```js
 const updateSelectionMap = () => {
-  selectionMap.getSource("selection_matches").setData(selection_matches);
-  if (selection_matches.features.length) {
-    selectionMap.fitBounds(boundsFromGeoJSON(selection_matches), { padding: 40 });
+  selectionMap.getSource("selection_matches").setData(selection_matches_geojson);
+  if (selection_matches_geojson.features.length) {
+    selectionMap.fitBounds(boundsFromGeoJSON(selection_matches_geojson), { padding: 40 });
   }
 };
 
@@ -545,8 +536,9 @@ const ccn = (() => {
     case "District":
       return searchResult;
     case "Zipcode":
+      return selected_ccn?.ccn20 ?? zipData?.communities?.[0]?.geoid;
     case "Place":
-      return selected_ccn.ccn20;
+      return selected_ccn?.ccn20 ?? placeData?.communities?.[0]?.geoid;
     default:
       return undefined;
   }
