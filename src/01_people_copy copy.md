@@ -1791,6 +1791,7 @@ const dc_own_rate = extract_var(dc_data_housing, "housing_ownership_rate");
 const state_own_rate = extract_var(state_data_housing, "housing_ownership_rate"); 
 const usa_own_rate = extract_var(usa_data_updated, "housing_ownership_rate"); 
 
+// for own 
 const cc_dc_diff_own_rate =
   cc_own_rate - dc_own_rate;
 
@@ -1802,6 +1803,19 @@ const cc_state_diff_own_rate =
 
 const cc_state_ownership =
   cc_state_diff_own_rate > 0 ? "higher" : "lower";
+
+// for occ
+const cc_dc_diff_occupancy_rate =
+  cc_occupancy_rate - dc_occupancy_rate;
+
+const cc_dc_occupancy =
+  cc_dc_diff_occupancy_rate > 0 ? "higher" : "lower";
+
+const cc_state_diff_occupancy_rate =
+  cc_occupancy_rate - state_occupancy_rate;
+
+const cc_state_occupancy =
+  cc_state_diff_occupancy_rate > 0 ? "higher" : "lower";
 
 // for waffle
 const cc_vacant_units = extract_var(cc_data_housing, "tot_vacant_units");
@@ -1881,7 +1895,24 @@ const title_vac = makeMapDCTitle("Housing Vacancy");
   </div>
 </div>
 
-Text here 
+
+```js hhold_text.js
+const hhold_unit_summary = isDC
+  ? html`Of all occupied 
+      <strong>${format_number(cc_tot_hholds)}</strong> housing units,  
+      <strong>${pct_pts(cc_occupancy_rate)} percent</strong> are ocupied. That means that, compared to your state and the United State as a whole, your ${title_choice}'s neighborhood has 
+      <strong>${pct_pts(cc_state_diff_occupancy_rate)}</strong>, percentage points <strong>${cc_state_occupancy}</strong> more occupied households and <strong>${cc_state_occupancy} </strong> by your state's occupancy rate by 
+      <strong>${pct_pts(cc_state_diff_occupancy_rate)} percentage points</strong>`
+  : html`Of all occupied 
+      <strong>${format_number(cc_tot_hholds)}</strong> housing units,  
+      <strong>${pct_pts(cc_occupancy_rate)} percent</strong> are occupied. That means that, compared to your congressional district and state, your ${title_choice}'s neighborhood has 
+      <strong>${pct_pts(cc_dc_diff_occupancy_rate)}</strong>, percentage points
+      <strong>${cc_dc_occupancy}</strong> more occupied households and
+      <strong>${cc_state_occupancy} </strong> by your state's occupancy rate by 
+      <strong>${pct_pts(cc_state_diff_occupancy_rate)} percentage points</strong>`;
+```
+
+<center>${hhold_unit_summary}</center>
 
 
 <div class="grid grid-cols-3">
