@@ -19,6 +19,7 @@ sql:
   dc_data_employment_table: ./data/cc_tables/emp/dc_data_employment_table.parquet 
   state_data_employment_table: ./data/cc_tables/emp/state_data_employment_table.parquet 
   cdp: ./data/input/acs2025_cdp.parquet
+  cities:  ./data/input/city-names.parquet
   zcta: ./data/input/zcta5.parquet
 head: '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tarekraafat/autocomplete.js@10/dist/css/autoComplete.min.css">'
 ---
@@ -179,7 +180,7 @@ const zcta_list = await sql`
 const zcta_array = [...zcta_list];
 const all_zcta  = zcta_array.map(d => d.zcta5);
 
-// for placed
+// for places
 const cdp_list = await sql`
     SELECT DISTINCT label
     FROM cdp
@@ -188,6 +189,16 @@ const cdp_list = await sql`
 
 const cdp_array = [...cdp_list];
 const all_cdp  = cdp_array.map(d => d.label);
+
+// for cities
+const cities_list = await sql`
+    SELECT DISTINCT label
+    FROM cities
+    ORDER BY label
+`;
+
+const cities_array = [...cities_list];
+const all_cities  = cities_array.map(d => d.label);
 ```
 
 
@@ -195,10 +206,13 @@ const all_cdp  = cdp_array.map(d => d.label);
 const all_options = [
     ...all_zcta.map(d => ({Community: "", District: "", Zipcode: d, Place: "" })), 
   ...all_cdp.map(d => ({ Community: "", District: "", Zipcdoe: "", Place: d})),
+  ...all_cities.map(d => ({ Community: "", District: "", Zipcdoe: "", Place: d})),
   ...all_ccn.map(d => ({ Community: d, District: "", Zipcode: "", Place: "" })),
   ...all_dc.map(d => ({ Community: "", District: d, Zipcode: "", Place: "" })), 
 ];
 ```
+
+
 
 
 
@@ -257,9 +271,7 @@ const autoCompleteJS = new autoComplete({
 events: {
     input: {
         selection: (event) => {
-            const feedback = event.detail;
-            const selection = feedback.selection.value[feedback.selection.key];
-            autoCompleteJS.input.value = selection;
+            autoCompleteJS.input.value = "";
             autoCompleteJS.input.dispatchEvent(new Event("input", { bubbles: true }));
         }
     }
@@ -272,6 +284,7 @@ events: {
 const selection = Generators.observe((notify) => {
   const handler = (event) => {
     const { key, value } = event.detail.selection;
+    setSelectedCcn(null);
     notify({ key, value: value[key] });   // e.g. {key: "District", value: "Capitol Hill"}
   };
   autoCompleteJS.input.addEventListener("selection", handler);
@@ -279,11 +292,12 @@ const selection = Generators.observe((notify) => {
 });
 ```
 
+
+
 ```js assigning_search.js
 const searchType = selection?.key;
 const searchResult = selection?.value;
 ```
-
 
 <!-- Setting up API  -->
 
@@ -307,10 +321,23 @@ const zipData = await (async () => {
     return await res.json();
   }
 })();
+
+
 ```
 
 <!-- Setting up API -- cities/places  -->
 
+```js
+// need to call API for geoids if cities 
+const result_places = await (async () => {
+  const res = await fetch(`${WORKER}/places?q=${encodeURIComponent(query)}`);   // adjust path/param
+  if (!res.ok) return { error: `Lookup failed (${res.status})` };
+  return await res.json();
+})();
+
+const place_geoid = result_places?.places?.[0]?.geoid;
+```
+<!-- 
 ```js
 // this calls the heoid from the ,list to later call the API 
 // for cities and places 
@@ -322,7 +349,7 @@ const rows = await sql`
 
 // we only need the first geoid 
 const place_geoid = rows.get(0)?.geoid;
-```
+``` -->
 
 
 ```js
@@ -339,6 +366,23 @@ const placeData = place_geoid
     })()
   : null;
 ```
+
+```js
+const placeSearchMessage = searchType === "Place" && result_places
+  ? result_places.error
+    ?? (result_places.places?.length
+      ? placeData?.error
+        ?? (placeData && !placeData.communities?.length
+          ? `No congressional communities were returned for ${searchResult}.`
+          : "")
+      : `No place found for ${searchResult}.`)
+  : "";
+
+display(placeSearchMessage
+  ? html`<p role="alert">${placeSearchMessage}</p>`
+  : html``);
+```
+
 
 ```js got_to_zoom.js
 if (selected_ccn?.ccn20) {
@@ -367,8 +411,12 @@ const hasMultiple = (() => {
 ```
 
 ```js
-// whichever lookup has returned data; placeData wins if both exist
-const activeData = placeData?.communities?.length ? placeData : zipData;
+// Use only the lookup data for the current search type.
+const activeData = searchType === "Place"
+  ? placeData
+  : searchType === "Zipcode"
+    ? zipData
+    : null;
 
 // merging with geojson 
 const selection_geo = 
@@ -416,8 +464,9 @@ const selection_matches_geojson = {
 
 ```js calc_selection_coords.js
 // calculating the lat long
-const selection_center = turf.centroid(selection_matches_geojson)
-const selection_coords = selection_center.geometry.coordinates
+const selection_coords = selection_matches_geojson.features.length
+  ? turf.centroid(selection_matches_geojson).geometry.coordinates
+  : null;
 ```
 
 ```js set_reactive.js
@@ -435,7 +484,7 @@ const selectionMap = new maplibregl.Map({
     container: selectionMapDiv,
     style: maplibre_style_select,
     // close to center of us, but not wuite 
-    center: selection_coords,
+    ...(selection_coords ? { center: selection_coords } : {}),
     zoom: 11, 
     dragPan: false, 
     scrollZoom: false,
@@ -640,9 +689,9 @@ const dc_name = dc_data_age
   .getChild("cd119")
   .get(0);
 
-const current_ccn_geojson = JSON.parse(
-  current_ccn_geo.getChild("geometry").get(0)
-);
+const current_ccn_geojson = current_ccn_geo.toArray().length
+  ? JSON.parse(current_ccn_geo.getChild("geometry").get(0))
+  : null;
 
 // population totals
 const cc_tot_pop = extract_var(cc_data_age, "tot_pop");
@@ -960,7 +1009,8 @@ function makePlotlyLineChart(xRange, color){
       showgrid: false, // for lines
       gridcolor: color, 
       gridwidth: 1,
-      showticklabels: false, 
+      showticklabels: true,
+      ticklabelstandoff: -70,
       //griddash: 'dash',
       zeroline: false, 
       color: "darkgrey"
@@ -1037,8 +1087,9 @@ const title_choice = isDC ? "Congressional District" : "Congressional Community"
 
 ```js calc_ccn_coords.js
 // calculating the lat long
-const current_ccn_center = turf.centroid(current_ccn_geojson)
-const current_ccn_coords = current_ccn_center.geometry.coordinates
+const current_ccn_coords = current_ccn_geojson
+  ? turf.centroid(current_ccn_geojson).geometry.coordinates
+  : null;
 ```
 
 ```js create_big_map.js
@@ -1054,6 +1105,8 @@ const map = new maplibregl.Map({
 });
 
 map.on('load', () => {
+    if (!current_ccn_geojson) return;
+
     map.setPaintProperty('background', 'background-color', page_background_color);
     map.addSource('current_ccn_geo', {
         'type': 'geojson',
@@ -1212,14 +1265,14 @@ const current_ccn_merged_geojson_age = {
 
 ```js calc_ccn_coords.js
 // transfomring to geo
-const current_cd_geojson = JSON.parse(
-  current_cd_geo.getChild("geometry").get(0)
-  );
-  
+const current_cd_geojson = current_cd_geo.toArray().length
+  ? JSON.parse(current_cd_geo.getChild("geometry").get(0))
+  : null;
 
 // calculating the lat long
-const current_cd_center = turf.centroid(current_cd_geojson);
-const current_cd_coords = current_cd_center.geometry.coordinates;
+const current_cd_coords = current_cd_geojson
+  ? turf.centroid(current_cd_geojson).geometry.coordinates
+  : null;
 ```
 
 ```js import layers_control.js
@@ -1255,6 +1308,10 @@ function computeQuantileBreaks(features, property, numClasses = 5) {
 
 ```js make_dc_map.js
 function create_dc_map(container, ccn_geo_data, array_labels, array_names, { invalidation } = {}) {
+  if (!current_ccn_geojson || !current_cd_geojson || !current_ccn_coords) {
+    container.textContent = "No congressional community boundaries were returned for this search.";
+    return null;
+  }
 
   return new Promise((resolve) => {
 
@@ -1484,7 +1541,7 @@ async function buildMapDcAge() {
   const container = document.createElement("div");
   container.style = "height: 270px;";
   const map = await create_dc_map(container, current_ccn_merged_geojson_age, ageKey.toReversed(), ageGroupNames, { invalidation });
-  requestAnimationFrame(() => map.resize());
+  if (map) requestAnimationFrame(() => map.resize());
   return container;
 }
 const map_dc_age = buildMapDcAge()
@@ -1806,7 +1863,7 @@ async function buildMapDcHousing() {
   const container_vac = document.createElement("div");
   container_vac.style = "height: 270px;";
   const map = await create_dc_map(container_vac, current_ccn_merged_geojson_housing, vacancyKey, vacancyGroupNames, { invalidation });
-  requestAnimationFrame(() => map.resize());
+  if (map) requestAnimationFrame(() => map.resize());
   return container_vac;
 }
 const map_dc_vacancy = buildMapDcHousing()
@@ -1919,7 +1976,7 @@ async function buildMapDcOwnership() {
   const container_own = document.createElement("div");
   container_own.style = "height: 270px;";
   const map = await create_dc_map(container_own, current_ccn_merged_geojson_housing, ownershipKey, ownershipGroupNames, { invalidation });
-  requestAnimationFrame(() => map.resize());
+  if (map) requestAnimationFrame(() => map.resize());
   return container_own;
 }
 const map_dc_ownership = buildMapDcOwnership()
@@ -2323,7 +2380,7 @@ async function buildMapDcLang() {
   const container_lang = document.createElement("div");
   container_lang.style = "height: 270px;";
   const map = await create_dc_map(container_lang, current_ccn_merged_geojson_lang, langKey, langGroupNames, { invalidation });
-  requestAnimationFrame(() => map.resize());
+  if (map) requestAnimationFrame(() => map.resize());
   return container_lang;
 }
 const map_dc_lang = buildMapDcLang()
@@ -2622,7 +2679,7 @@ async function buildMapDcEmp() {
   const container_emp = document.createElement("div");
   container_emp.style = "height: 270px;";
   const map = await create_dc_map(container_emp, current_ccn_merged_geojson_employment, empKey, emp_measureGroupNames, { invalidation });
-  requestAnimationFrame(() => map.resize());
+  if (map) requestAnimationFrame(() => map.resize());
   return container_emp;
 }
 const map_dc_emp = buildMapDcEmp()

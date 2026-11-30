@@ -4,6 +4,7 @@ sql:
   cc_data_all:  ./data/cc_tables/all/cc_data_all.parquet
   cdp: ./data/input/acs2025_cdp.parquet
   zcta: ./data/input/zcta5.parquet
+  cities: ./data/input/city-names.parquet
 head: '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tarekraafat/autocomplete.js@10/dist/css/autoComplete.min.css">'
 ---
 
@@ -18,6 +19,10 @@ SELECT * FROM cdp LIMIT 3
 
 ```sql
 SELECT * FROM zcta LIMIT 3
+```
+
+```sql
+SELECT * FROM cities LIMIT 3
 ```
 
 
