@@ -1,8 +1,7 @@
 // proxy/worker.js
 const UPSTREAM = "https://api.congressionalcommunities.org";
 const ALLOWED_ORIGINS = [
-  "https://camilleberg.github.io/cc_dashboard/01_people_copy",
-  "https://camilleberg.github.io/cc_dashboard/01_people",
+  "https://camilleberg.github.io",
   "http://127.0.0.1:3000",
   "http://localhost:3000"
 ];

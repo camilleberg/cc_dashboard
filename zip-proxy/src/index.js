@@ -3,7 +3,8 @@ const ALLOWED_ORIGINS = [
   "http://127.0.0.1:3000",
   "http://127.0.0.1:3001",
   "http://localhost:3000",
-  "http://localhost:3001"
+  "http://localhost:3001", 
+  "https://camilleberg.github.io/cc_dashboard/"
 ];
 
 const API_BASE = "https://api.congressionalcommunities.org";
